@@ -1,0 +1,33 @@
+{
+  "name": "design-studio",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "openchamber": {
+    "apiVersion": 1,
+    "engines": { "openchamber": ">=2.9.0" },
+    "id": "design-studio",
+    "name": "Design Studio",
+    "icon": "palette",
+    "contributes": {
+      "panel": { "entry": "panel/index.html" },
+      "attach": "dialog",
+      "capabilities": ["prompt"],
+      "service": {
+        "entry": "service/main.js",
+        "runtime": "host"
+      },
+      "mentions": { "label": "Design library" },
+      "instructions": true,
+      "commands": [
+        {
+          "name": "design",
+          "description": "Attach a design template + brand brief to the message"
+        }
+      ]
+    }
+  },
+  "dependencies": {
+    "@openchamber/sdk": "2.9.0"
+  }
+}
