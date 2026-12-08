@@ -61,6 +61,7 @@ let savingBrand = false;
 let brandDetail: Brand | null = null;
 let docFontSize = 14;
 const queries = { templates: '', brands: '' };
+const filters = { type: '', category: '', brandType: '' };
 const brandDraft = { name: '', category: '', colors: '', font: '', notes: '' };
 
 const PAGE_SIZE = 24;
@@ -195,6 +196,60 @@ function categoryColor(name: string): string {
   let hash = 0;
   for (const ch of key) hash = (hash * 31 + ch.charCodeAt(0)) % 360;
   return `hsl(${hash} 60% 55%)`;
+}
+
+function titleCase(value: string): string {
+  return value.replace(/(^|[\s-])([a-z])/g, (_match, sep: string, ch: string) => sep + ch.toUpperCase());
+}
+
+function uniqueSorted(values: string[]): string[] {
+  return [...new Set(values.filter(Boolean))].sort((a, b) => a.localeCompare(b));
+}
+
+const TYPE_ORDER = ['prototype', 'deck', 'template', 'image', 'video', 'audio', 'live-artifact', 'utility'];
+
+function templateTypeOptions(): string[] {
+  const present = new Set(templates.map((entry) => entry.mode || 'template'));
+  const ordered = TYPE_ORDER.filter((type) => present.has(type));
+  for (const type of [...present].sort()) {
+    if (!ordered.includes(type)) ordered.push(type);
+  }
+  return ordered;
+}
+
+function chipRow(
+  labelText: string,
+  values: Array<{ value: string; label: string }>,
+  current: string,
+  onPick: (value: string) => void,
+): HTMLElement {
+  const row = document.createElement('div');
+  row.className = 'ds-filter-row';
+  const label = document.createElement('span');
+  label.className = 'ds-filter-label';
+  label.textContent = labelText;
+  row.append(label);
+
+  const chips = new Map<string, HTMLButtonElement>();
+  function paint(value: string): void {
+    for (const [key, chip] of chips) chip.classList.toggle('on', key === value);
+  }
+  function add(value: string, text: string): void {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = `ds-chip${current === value ? ' on' : ''}`;
+    chip.textContent = text;
+    chip.onclick = () => {
+      onPick(value);
+      paint(value);
+    };
+    chips.set(value, chip);
+    row.append(chip);
+  }
+
+  add('', 'All');
+  for (const item of values) add(item.value, item.label);
+  return row;
 }
 
 function brandFont(font: string): string {
@@ -412,6 +467,42 @@ function renderTemplateStep(): void {
   const grid = document.createElement('div');
   grid.className = 'ds-grid';
   templateGrid = grid;
+
+  const filterHost = document.createElement('div');
+  filterHost.className = 'ds-filters';
+  bodyEl.append(filterHost);
+
+  const types = templateTypeOptions();
+  if (types.length) {
+    filterHost.append(
+      chipRow(
+        'Type',
+        types.map((value) => ({ value, label: titleCase(value) })),
+        filters.type,
+        (value) => {
+          filters.type = value;
+          templateLimit = PAGE_SIZE;
+          fillTemplateGrid(grid);
+        },
+      ),
+    );
+  }
+  const categories = uniqueSorted(templates.map((entry) => entry.scenario));
+  if (categories.length) {
+    filterHost.append(
+      chipRow(
+        'Category',
+        categories.map((value) => ({ value, label: titleCase(value) })),
+        filters.category,
+        (value) => {
+          filters.category = value;
+          templateLimit = PAGE_SIZE;
+          fillTemplateGrid(grid);
+        },
+      ),
+    );
+  }
+
   bodyEl.append(grid);
 
   if (!templates.length) {
@@ -427,6 +518,8 @@ function fillTemplateGrid(grid: HTMLElement): void {
   grid.replaceChildren();
   const q = queries.templates.trim().toLowerCase();
   const items = templates.filter((entry) => {
+    if (filters.type && (entry.mode || 'template') !== filters.type) return false;
+    if (filters.category && entry.scenario !== filters.category) return false;
     if (!q) return true;
     return [entry.name, entry.description, entry.mode, entry.scenario, ...entry.tags]
       .join(' ')
@@ -435,7 +528,7 @@ function fillTemplateGrid(grid: HTMLElement): void {
   });
 
   if (!items.length) {
-    grid.append(emptyNode('No match', 'Try another word.'));
+    grid.append(emptyNode('No match', 'Try another word or filter.'));
     return;
   }
 
@@ -625,6 +718,27 @@ function renderBrandStep(): void {
   const grid = document.createElement('div');
   grid.className = 'ds-grid';
   brandGrid = grid;
+
+  const filterHost = document.createElement('div');
+  filterHost.className = 'ds-filters';
+  bodyEl.append(filterHost);
+
+  const categories = uniqueSorted(brands.map((entry) => entry.category));
+  if (categories.length) {
+    filterHost.append(
+      chipRow(
+        'Type',
+        categories.map((value) => ({ value, label: titleCase(value) })),
+        filters.brandType,
+        (value) => {
+          filters.brandType = value;
+          brandLimit = PAGE_SIZE;
+          fillBrandGrid(grid);
+        },
+      ),
+    );
+  }
+
   bodyEl.append(grid);
   fillBrandGrid(grid);
 }
@@ -662,6 +776,7 @@ function fillBrandGrid(grid: HTMLElement): void {
 
   const q = queries.brands.trim().toLowerCase();
   const items = brands.filter((entry) => {
+    if (filters.brandType && entry.category !== filters.brandType) return false;
     if (!q) return true;
     return [entry.name, entry.category, entry.description].join(' ').toLowerCase().includes(q);
   });
@@ -701,7 +816,7 @@ function fillBrandGrid(grid: HTMLElement): void {
   }
 
   if (!items.length && q) {
-    grid.append(emptyNode('No match', 'Try another word, or use No brand.'));
+    grid.append(emptyNode('No match', 'Try another word or filter, or use No brand.'));
   }
 
   if (items.length > brandLimit) {
