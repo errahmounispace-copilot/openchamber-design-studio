@@ -442,22 +442,29 @@ function fillTemplateGrid(grid: HTMLElement): void {
   }
 
   for (const entry of items.slice(0, templateLimit)) {
-    const card = document.createElement('button');
-    card.type = 'button';
+    const card = document.createElement('div');
     card.className = `ds-card${template?.id === entry.id ? ' on' : ''}`;
+    const url = previewUrl(entry);
     card.innerHTML = `
       <div class="cname">${esc(entry.name)}</div>
       <div class="cdesc">${esc(entry.description)}</div>
       <div class="crow">
         <span class="ds-mode ${modeClass(entry.mode)}">${esc(entry.mode || 'template')}</span>
         ${entry.scenario ? `<span class="ds-cat"><i style="background:${esc(categoryColor(entry.scenario))}"></i>${esc(entry.scenario)}</span>` : ''}
+      </div>
+      <div class="ds-card-actions">
+        <button type="button" class="ds-act" data-act="preview" ${url ? '' : 'disabled title="No preview for this template"'}>Preview</button>
+        <button type="button" class="ds-act primary" data-act="select">Select</button>
       </div>`;
     card.prepend(coverNode(entry));
-    card.onclick = () => {
+    card.querySelector<HTMLButtonElement>('[data-act="preview"]')?.addEventListener('click', () => {
+      if (url) void host.openUrl(url);
+    });
+    card.querySelector<HTMLButtonElement>('[data-act="select"]')?.addEventListener('click', () => {
       template = entry;
       step = 2;
       renderAll();
-    };
+    });
     grid.append(card);
   }
 
@@ -572,32 +579,32 @@ function renderBrandStep(): void {
 function fillBrandGrid(grid: HTMLElement): void {
   grid.replaceChildren();
 
-  const create = document.createElement('button');
-  create.type = 'button';
+  const create = document.createElement('div');
   create.className = 'ds-card ds-card-create';
   create.innerHTML = `
     <div class="cname">New brand</div>
     <div class="cdesc">Name it, pick a palette and a typeface.</div>
-    <div class="crow"><span class="ds-tag">custom</span></div>`;
-  create.onclick = () => {
+    <div class="crow"><span class="ds-tag">custom</span></div>
+    <div class="ds-card-actions"><button type="button" class="ds-act" data-act="create">Create</button></div>`;
+  create.querySelector<HTMLButtonElement>('[data-act="create"]')?.addEventListener('click', () => {
     brandFormOpen = true;
     brandFormError = '';
     renderAll();
-  };
+  });
   grid.append(create);
 
-  const none = document.createElement('button');
-  none.type = 'button';
+  const none = document.createElement('div');
   none.className = `ds-card${brand === null ? ' on' : ''}`;
   none.innerHTML = `
     <div class="cname">No brand</div>
     <div class="cdesc">Let the template's own visual language lead.</div>
-    <div class="crow"><span class="ds-tag">neutral</span></div>`;
-  none.onclick = () => {
+    <div class="crow"><span class="ds-tag">neutral</span></div>
+    <div class="ds-card-actions"><button type="button" class="ds-act primary" data-act="select">Select</button></div>`;
+  none.querySelector<HTMLButtonElement>('[data-act="select"]')?.addEventListener('click', () => {
     brand = null;
     step = 3;
     renderAll();
-  };
+  });
   grid.append(none);
 
   const q = queries.brands.trim().toLowerCase();
@@ -607,9 +614,9 @@ function fillBrandGrid(grid: HTMLElement): void {
   });
 
   for (const entry of items.slice(0, brandLimit)) {
-    const card = document.createElement('button');
-    card.type = 'button';
+    const card = document.createElement('div');
     card.className = `ds-card${brand?.id === entry.id ? ' on' : ''}`;
+    const url = brandUrl(entry);
     const swatches = entry.colors
       .slice(0, 6)
       .map((color) => `<span class="ds-sw" style="background:${esc(color)}"></span>`)
@@ -624,12 +631,19 @@ function fillBrandGrid(grid: HTMLElement): void {
         ${entry.custom ? '<span class="ds-tag custom">custom</span>' : ''}
         ${entry.category ? `<span class="ds-tag">${esc(entry.category)}</span>` : ''}
         <span class="ds-swatches">${swatches}</span>
+      </div>
+      <div class="ds-card-actions">
+        <button type="button" class="ds-act" data-act="preview" ${url ? '' : 'disabled'}>Preview</button>
+        <button type="button" class="ds-act primary" data-act="select">Select</button>
       </div>`;
-    card.onclick = () => {
+    card.querySelector<HTMLButtonElement>('[data-act="preview"]')?.addEventListener('click', () => {
+      if (url) void host.openUrl(url);
+    });
+    card.querySelector<HTMLButtonElement>('[data-act="select"]')?.addEventListener('click', () => {
       brand = entry;
       step = 3;
       renderAll();
-    };
+    });
     grid.append(card);
   }
 
