@@ -921,7 +921,7 @@ function renderBriefStep(): void {
   const hint = document.createElement('div');
   hint.className = 'ds-hint';
   hint.textContent =
-    "The agent receives your brief plus the template's SKILL.md and the brand's DESIGN.md. Leave the brief empty to just attach the template.";
+    "Your brief plus the template's SKILL.md and the brand's DESIGN.md are inserted into the message so you can edit them before sending. Leave the brief empty to insert just the template.";
   bodyEl.append(hint);
 }
 
@@ -1012,10 +1012,10 @@ function renderFoot(): void {
   }
   footEl.append(
     actionButton(
-      busy ? 'Attaching…' : 'Attach to message',
+      busy ? 'Inserting…' : 'Insert into message',
       'primary',
       () => {
-        void attach();
+        void insertPrompt();
       },
       busy || !template,
     ),
@@ -1062,7 +1062,7 @@ async function saveBrand(): Promise<void> {
   }
 }
 
-async function attach(): Promise<void> {
+async function insertPrompt(): Promise<void> {
   if (!template || busy) return;
   busy = true;
   renderFoot();
@@ -1073,16 +1073,10 @@ async function attach(): Promise<void> {
       brief,
     });
     await host.storage.set('selection', { templateId: template.id, brandId: brand?.id ?? null });
-    await host.attach({
-      providerId: 'design-studio',
-      id: `design-${Date.now()}`,
-      title: composed.title,
-      url: previewUrl(template) ?? 'https://github.com/nexu-io/open-design',
-      text: composed.text,
-    });
+    await host.compose({ text: composed.text, mode: 'append' });
     busy = false;
     renderFoot();
-    await host.toast({ kind: 'success', message: 'Design attached to the message' });
+    await host.toast({ kind: 'success', message: 'Design brief inserted into the message' });
     await host.close();
   } catch (cause) {
     busy = false;
