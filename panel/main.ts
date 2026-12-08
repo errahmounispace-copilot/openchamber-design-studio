@@ -1,5 +1,5 @@
 import { connectHost } from '@openchamber/sdk';
-import { applyHostReady, mountButton, mountSearchField, mountTextField } from '@openchamber/sdk/ui';
+import { applyHostReady, mountSearchField, mountTextField } from '@openchamber/sdk/ui';
 
 /* ------------------------------------------------------------------ */
 /* Types                                                               */
@@ -133,6 +133,23 @@ function emptyNode(title: string, text: string): HTMLElement {
   const el = document.createElement('div');
   el.className = 'ds-empty';
   el.innerHTML = `<b>${esc(title)}</b>${esc(text)}`;
+  return el;
+}
+
+type ActionVariant = 'primary' | 'secondary' | 'ghost';
+
+function actionButton(
+  label: string,
+  variant: ActionVariant,
+  onClick: () => void,
+  disabled = false,
+): HTMLButtonElement {
+  const el = document.createElement('button');
+  el.type = 'button';
+  el.className = `ds-btn ${variant}`;
+  el.textContent = label;
+  el.disabled = disabled;
+  el.onclick = onClick;
   return el;
 }
 
@@ -386,7 +403,12 @@ function renderSteps(): void {
     el.setAttribute('aria-current', step === n ? 'step' : 'false');
     const num = document.createElement('span');
     num.className = 'num';
-    num.textContent = step > n ? '✓' : String(n);
+    if (step > n) {
+      num.innerHTML =
+        '<svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6.2 5 8.7l4.5-5"/></svg>';
+    } else {
+      num.textContent = String(n);
+    }
     el.append(num, document.createTextNode(labels[n - 1]));
     const go = () => {
       step = n;
@@ -416,16 +438,13 @@ function renderBody(): void {
     banner.textContent = error;
     bodyEl.append(banner);
     const retry = document.createElement('div');
-    bodyEl.append(retry);
-    bodyRegion.add(
-      mountButton(retry, {
-        label: 'Retry',
-        variant: 'secondary',
-        onClick: () => {
-          void load().then(renderAll);
-        },
+    retry.className = 'ds-btn-row';
+    retry.append(
+      actionButton('Retry', 'secondary', () => {
+        void load().then(renderAll);
       }),
     );
+    bodyEl.append(retry);
     return;
   }
 
@@ -838,17 +857,14 @@ function renderBriefStep(): void {
   if (!template) {
     bodyEl.append(emptyNode('Pick a template first', 'Step 1 is the design shape the agent follows.'));
     const pick = document.createElement('div');
-    bodyEl.append(pick);
-    bodyRegion.add(
-      mountButton(pick, {
-        label: 'Choose a template',
-        variant: 'secondary',
-        onClick: () => {
-          step = 1;
-          renderAll();
-        },
+    pick.className = 'ds-btn-row';
+    pick.append(
+      actionButton('Choose a template', 'secondary', () => {
+        step = 1;
+        renderAll();
       }),
     );
+    bodyEl.append(pick);
     return;
   }
 
@@ -925,29 +941,24 @@ function renderFoot(): void {
   }
 
   if (brandFormOpen) {
-    footRegion.add(
-      mountButton(footEl, {
-        label: 'Back',
-        variant: 'ghost',
-        onClick: () => {
-          brandFormOpen = false;
-          renderAll();
-        },
+    footEl.append(
+      actionButton('Back', 'ghost', () => {
+        brandFormOpen = false;
+        renderAll();
       }),
     );
     const grow = document.createElement('div');
     grow.className = 'grow';
     footEl.append(grow);
-    footRegion.add(
-      mountButton(footEl, {
-        label: 'Save brand',
-        variant: 'primary',
-        loading: savingBrand,
-        disabled: savingBrand,
-        onClick: () => {
+    footEl.append(
+      actionButton(
+        savingBrand ? 'Saving…' : 'Save brand',
+        'primary',
+        () => {
           void saveBrand();
         },
-      }),
+        savingBrand,
+      ),
     );
     return;
   }
@@ -956,30 +967,22 @@ function renderFoot(): void {
     const grow = document.createElement('div');
     grow.className = 'grow';
     footEl.append(grow);
-    footRegion.add(
-      mountButton(footEl, {
-        label: 'Select brand',
-        variant: 'primary',
-        onClick: () => {
-          brand = brandDetail;
-          brandDetail = null;
-          step = 3;
-          renderAll();
-        },
+    footEl.append(
+      actionButton('Select brand', 'primary', () => {
+        brand = brandDetail;
+        brandDetail = null;
+        step = 3;
+        renderAll();
       }),
     );
     return;
   }
 
   if (step > 1) {
-    footRegion.add(
-      mountButton(footEl, {
-        label: 'Back',
-        variant: 'ghost',
-        onClick: () => {
-          step -= 1;
-          renderAll();
-        },
+    footEl.append(
+      actionButton('Back', 'ghost', () => {
+        step -= 1;
+        renderAll();
       }),
     );
   }
@@ -989,15 +992,11 @@ function renderFoot(): void {
   footEl.append(grow);
 
   if (step === 2) {
-    footRegion.add(
-      mountButton(footEl, {
-        label: 'Skip brand',
-        variant: 'ghost',
-        onClick: () => {
-          brand = null;
-          step = 3;
-          renderAll();
-        },
+    footEl.append(
+      actionButton('Skip brand', 'ghost', () => {
+        brand = null;
+        step = 3;
+        renderAll();
       }),
     );
     return;
@@ -1005,26 +1004,21 @@ function renderFoot(): void {
 
   const url = template ? previewUrl(template) : null;
   if (url) {
-    footRegion.add(
-      mountButton(footEl, {
-        label: 'Preview',
-        variant: 'secondary',
-        onClick: () => {
-          void host.openUrl(url);
-        },
+    footEl.append(
+      actionButton('Preview', 'secondary', () => {
+        void host.openUrl(url);
       }),
     );
   }
-  footRegion.add(
-    mountButton(footEl, {
-      label: 'Attach to message',
-      variant: 'primary',
-      loading: busy,
-      disabled: busy || !template,
-      onClick: () => {
+  footEl.append(
+    actionButton(
+      busy ? 'Attaching…' : 'Attach to message',
+      'primary',
+      () => {
         void attach();
       },
-    }),
+      busy || !template,
+    ),
   );
 }
 
