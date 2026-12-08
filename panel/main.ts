@@ -58,6 +58,7 @@ let busy = false;
 let brandFormOpen = false;
 let brandFormError = '';
 let savingBrand = false;
+let brandDetail: Brand | null = null;
 const queries = { templates: '', brands: '' };
 const brandDraft = { name: '', category: '', colors: '', font: '', notes: '' };
 
@@ -197,11 +198,6 @@ function categoryColor(name: string): string {
 
 function brandFont(font: string): string {
   return font.replace(/[^a-zA-Z0-9 \-_,.]/g, '');
-}
-
-function brandUrl(forBrand: Brand): string | null {
-  if (!info) return null;
-  return `${info.previewBase}/b/${encodeURIComponent(forBrand.id)}/DESIGN.md?k=${encodeURIComponent(info.previewKey)}`;
 }
 
 let coverObserver: IntersectionObserver | null = null;
@@ -386,6 +382,7 @@ function renderBody(): void {
   if (step === 1) renderTemplateStep();
   else if (step === 2) {
     if (brandFormOpen) renderBrandForm();
+    else if (brandDetail) renderBrandDetail();
     else renderBrandStep();
   } else renderBriefStep();
 }
@@ -550,6 +547,35 @@ function renderBrandForm(): void {
   }
 }
 
+function renderBrandDetail(): void {
+  if (!brandDetail) return;
+  const entry = brandDetail;
+
+  const head = document.createElement('div');
+  head.className = 'ds-summary';
+  const swatches = entry.colors
+    .map((color) => `<span class="ds-sw" style="background:${esc(color)}" title="${esc(color)}"></span>`)
+    .join('');
+  head.innerHTML = `
+    <div class="ds-summary-row"><span class="k">Brand</span><span class="v" style="font-weight:500">${esc(entry.name)}</span></div>
+    <div class="ds-summary-row"><span class="k">Category</span><span class="v">${esc(entry.category || 'Custom')}</span></div>
+    <div class="ds-summary-row"><span class="k">Palette</span><span class="v ds-swatches" style="margin-left:0">${swatches}</span></div>
+    ${entry.font ? `<div class="ds-summary-row"><span class="k">Type</span><span class="v" style="font-family:'${esc(brandFont(entry.font))}',serif">Aa · ${esc(entry.font)}</span></div>` : ''}`;
+  bodyEl.append(head);
+
+  const doc = document.createElement('div');
+  doc.className = 'ds-doc';
+  doc.textContent = 'Loading DESIGN.md…';
+  bodyEl.append(doc);
+  void api<{ design: string }>('GET', `/entry?kind=brand&id=${encodeURIComponent(entry.id)}`)
+    .then((data) => {
+      doc.textContent = data.design;
+    })
+    .catch((cause) => {
+      doc.textContent = reportError(cause);
+    });
+}
+
 function renderBrandStep(): void {
   const searchHost = document.createElement('div');
   bodyEl.append(searchHost);
@@ -616,7 +642,6 @@ function fillBrandGrid(grid: HTMLElement): void {
   for (const entry of items.slice(0, brandLimit)) {
     const card = document.createElement('div');
     card.className = `ds-card${brand?.id === entry.id ? ' on' : ''}`;
-    const url = brandUrl(entry);
     const swatches = entry.colors
       .slice(0, 6)
       .map((color) => `<span class="ds-sw" style="background:${esc(color)}"></span>`)
@@ -633,11 +658,12 @@ function fillBrandGrid(grid: HTMLElement): void {
         <span class="ds-swatches">${swatches}</span>
       </div>
       <div class="ds-card-actions">
-        <button type="button" class="ds-act" data-act="preview" ${url ? '' : 'disabled'}>Preview</button>
+        <button type="button" class="ds-act" data-act="preview">Preview</button>
         <button type="button" class="ds-act primary" data-act="select">Select</button>
       </div>`;
     card.querySelector<HTMLButtonElement>('[data-act="preview"]')?.addEventListener('click', () => {
-      if (url) void host.openUrl(url);
+      brandDetail = entry;
+      renderAll();
     });
     card.querySelector<HTMLButtonElement>('[data-act="select"]')?.addEventListener('click', () => {
       brand = entry;
@@ -707,8 +733,9 @@ function renderBriefStep(): void {
   const docButton = summary.querySelector<HTMLButtonElement>('[data-doc]');
   if (docButton && brand) {
     docButton.onclick = () => {
-      const url = brandUrl(brand);
-      if (url) void host.openUrl(url);
+      brandDetail = brand;
+      step = 2;
+      renderAll();
     };
   }
   bodyEl.append(summary);
@@ -777,6 +804,35 @@ function renderFoot(): void {
         disabled: savingBrand,
         onClick: () => {
           void saveBrand();
+        },
+      }),
+    );
+    return;
+  }
+
+  if (brandDetail) {
+    footRegion.add(
+      mountButton(footEl, {
+        label: 'Back',
+        variant: 'ghost',
+        onClick: () => {
+          brandDetail = null;
+          renderAll();
+        },
+      }),
+    );
+    const grow = document.createElement('div');
+    grow.className = 'grow';
+    footEl.append(grow);
+    footRegion.add(
+      mountButton(footEl, {
+        label: 'Select brand',
+        variant: 'primary',
+        onClick: () => {
+          brand = brandDetail;
+          brandDetail = null;
+          step = 3;
+          renderAll();
         },
       }),
     );
