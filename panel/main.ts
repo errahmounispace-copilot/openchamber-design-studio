@@ -29,13 +29,10 @@ type Brand = {
 };
 
 type Info = {
-  libraryPath: string | null;
-  configured: boolean;
   templates: number;
   brands: number;
   previewBase: string;
   previewKey: string;
-  configFile: string;
 };
 
 /* ------------------------------------------------------------------ */
@@ -50,7 +47,6 @@ const footEl = document.getElementById('ds-foot') as HTMLElement;
 const titleEl = document.getElementById('ds-title') as HTMLElement;
 const subEl = document.getElementById('ds-sub') as HTMLElement;
 const closeBtn = document.getElementById('ds-close') as HTMLButtonElement;
-const settingsBtn = document.getElementById('ds-settings') as HTMLButtonElement;
 
 let booted = false;
 let info: Info | null = null;
@@ -60,9 +56,6 @@ let step = 1;
 let template: Template | null = null;
 let brand: Brand | null = null;
 let brief = '';
-let settingsOpen = false;
-let settingsError = '';
-let libraryDraft = '';
 let error = '';
 let busy = false;
 let brandFormOpen = false;
@@ -306,14 +299,12 @@ async function load(): Promise<void> {
   error = '';
   try {
     info = await api<Info>('GET', '/info');
-    libraryDraft = info.libraryPath ?? '';
     const [templateList, brandList] = await Promise.all([
       api<{ items: Template[] }>('GET', '/entries?kind=template'),
       api<{ items: Brand[] }>('GET', '/entries?kind=brand'),
     ]);
     templates = templateList.items ?? [];
     brands = brandList.items ?? [];
-    if (!info.configured) settingsOpen = true;
   } catch (cause) {
     error = reportError(cause);
   }
@@ -324,7 +315,7 @@ async function load(): Promise<void> {
 /* ------------------------------------------------------------------ */
 
 function renderAll(): void {
-  titleEl.textContent = settingsOpen ? 'Design Studio settings' : 'New design';
+  titleEl.textContent = 'New design';
   subEl.textContent = info
     ? `${templates.length} templates · ${brands.length} brands`
     : 'Compose a brief for the agent';
@@ -335,10 +326,6 @@ function renderAll(): void {
 
 function renderSteps(): void {
   stepsEl.replaceChildren();
-  if (settingsOpen) {
-    stepsEl.style.display = 'none';
-    return;
-  }
   stepsEl.style.display = 'flex';
   const labels = ['Template', 'Brand', 'Brief'];
   for (let n = 1; n <= 3; n += 1) {
@@ -397,8 +384,9 @@ function renderBody(): void {
     return;
   }
 
-  if (settingsOpen || !info) {
-    renderSettings();
+  if (!info) {
+    bodyEl.classList.add('center');
+    bodyEl.textContent = 'Loading the design library…';
     return;
   }
 
@@ -407,61 +395,6 @@ function renderBody(): void {
     if (brandFormOpen) renderBrandForm();
     else renderBrandStep();
   } else renderBriefStep();
-}
-
-function renderSettings(): void {
-  if (!info) {
-    bodyEl.classList.add('center');
-    bodyEl.textContent = 'Loading the design library…';
-    return;
-  }
-
-  if (!info.configured) {
-    const banner = document.createElement('div');
-    banner.className = 'ds-banner';
-    banner.textContent =
-      'Point Design Studio at your Open Design checkout (the folder with design-templates/ and design-systems/).';
-    bodyEl.append(banner);
-  }
-
-  if (settingsError) {
-    const banner = document.createElement('div');
-    banner.className = 'ds-banner error';
-    banner.setAttribute('role', 'alert');
-    banner.textContent = settingsError;
-    bodyEl.append(banner);
-  }
-
-  const field = document.createElement('div');
-  field.className = 'ds-field';
-  const label = document.createElement('span');
-  label.className = 'ds-label';
-  label.textContent = 'Library folder';
-  const control = document.createElement('div');
-  field.append(label, control);
-  bodyEl.append(field);
-  bodyRegion.add(
-    mountTextField(control, {
-      value: libraryDraft,
-      placeholder: '/home/you/open-design',
-      mono: true,
-      onChange: (value: string) => {
-        libraryDraft = value;
-      },
-    }),
-  );
-
-  const hint = document.createElement('div');
-  hint.className = 'ds-hint';
-  hint.textContent = `Bundled presets ship with the extension. Point this at an Open Design checkout for the full library. Config: ${info.configFile}.`;
-  bodyEl.append(hint);
-
-  if (info.libraryPath) {
-    const stats = document.createElement('div');
-    stats.className = 'ds-hint';
-    stats.textContent = `${info.templates} templates and ${info.brands} brands indexed from ${info.libraryPath}.`;
-    bodyEl.append(stats);
-  }
 }
 
 /* --- step 1: template ------------------------------------------------ */
@@ -492,19 +425,7 @@ function renderTemplateStep(): void {
 
   if (!templates.length) {
     bodyEl.append(
-      emptyNode('No templates found', 'Check the library folder in settings, then refresh.'),
-    );
-    const action = document.createElement('div');
-    bodyEl.append(action);
-    bodyRegion.add(
-      mountButton(action, {
-        label: 'Open settings',
-        variant: 'secondary',
-        onClick: () => {
-          settingsOpen = true;
-          renderAll();
-        },
-      }),
+      emptyNode('No templates found', 'The bundled library looks empty. Reinstall the extension to restore it.'),
     );
     return;
   }
@@ -819,40 +740,6 @@ function renderBriefStep(): void {
 function renderFoot(): void {
   footRegion.clear();
 
-  if (settingsOpen) {
-    footRegion.add(
-      mountButton(footEl, {
-        label: 'Save',
-        variant: 'primary',
-        onClick: () => {
-          void saveSettings();
-        },
-      }),
-    );
-    if (info?.configured) {
-      footRegion.add(
-        mountButton(footEl, {
-          label: 'Refresh library',
-          variant: 'secondary',
-          onClick: () => {
-            void refreshLibrary();
-          },
-        }),
-      );
-      footRegion.add(
-        mountButton(footEl, {
-          label: 'Close settings',
-          variant: 'ghost',
-          onClick: () => {
-            settingsOpen = false;
-            renderAll();
-          },
-        }),
-      );
-    }
-    return;
-  }
-
   if (step === 1) {
     const note = document.createElement('span');
     note.className = 'ds-note';
@@ -950,31 +837,6 @@ function renderFoot(): void {
 /* Actions                                                             */
 /* ------------------------------------------------------------------ */
 
-async function saveSettings(): Promise<void> {
-  settingsError = '';
-  try {
-    await api('POST', '/config', { libraryPath: libraryDraft.trim() });
-    settingsOpen = false;
-    await load();
-    renderAll();
-  } catch (cause) {
-    settingsError = reportError(cause);
-    renderAll();
-  }
-}
-
-async function refreshLibrary(): Promise<void> {
-  settingsError = '';
-  try {
-    await api('POST', '/refresh');
-    await load();
-    renderAll();
-  } catch (cause) {
-    settingsError = reportError(cause);
-    renderAll();
-  }
-}
-
 async function saveBrand(): Promise<void> {
   const name = brandDraft.name.trim();
   if (!name) {
@@ -1046,12 +908,6 @@ async function attach(): Promise<void> {
 
 closeBtn.onclick = () => {
   void host.close();
-};
-
-settingsBtn.onclick = () => {
-  settingsOpen = !settingsOpen;
-  settingsError = '';
-  renderAll();
 };
 
 host.onResolve(async ({ command, args }) => {
