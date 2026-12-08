@@ -111,6 +111,13 @@
       }
       .ds-card .crow { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-top: 2px; }
 
+      .ds-more {
+        grid-column: 1 / -1; justify-self: center; margin: 4px 0 2px; border: 1px dashed var(--oc-border, #333);
+        background: transparent; color: var(--oc-muted, #999); border-radius: 8px;
+        padding: 8px 16px; font: inherit; font-size: 0.75rem; cursor: pointer;
+      }
+      .ds-more:hover { background: var(--oc-hover, #222); color: var(--oc-fg, #eee); }
+
       .ds-cover {
         display: block; position: relative; width: 100%; aspect-ratio: 16 / 7;
         max-height: 132px; overflow: hidden; border-radius: 7px;

@@ -67,6 +67,7 @@ const serviceHost = createServiceHost({ env: process.env });
 
 let libraryPath: string | null = null;
 let index: LibraryIndex | null = null;
+let scanPromise: Promise<LibraryIndex> | null = null;
 
 function expandHome(value: string): string {
   if (value === '~') return os.homedir();
@@ -423,8 +424,16 @@ async function scanLibrary(root: string): Promise<LibraryIndex> {
 async function getIndex(force = false): Promise<LibraryIndex | null> {
   if (!libraryPath) return null;
   if (!force && index && index.root === libraryPath) return index;
-  index = await scanLibrary(libraryPath);
-  return index;
+  if (scanPromise) return scanPromise;
+  scanPromise = scanLibrary(libraryPath)
+    .then((next) => {
+      index = next;
+      return next;
+    })
+    .finally(() => {
+      scanPromise = null;
+    });
+  return scanPromise;
 }
 
 /* ------------------------------------------------------------------ */

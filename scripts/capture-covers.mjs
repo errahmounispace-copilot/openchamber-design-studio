@@ -57,7 +57,7 @@ try {
   const entries = (await (await fetch(`${base}/entries?kind=template`, { headers })).json()).items;
 
   const browser = await chromium.launch();
-  const page = await browser.newPage({ viewport: { width: 1200, height: 675 } });
+  const page = await browser.newPage({ viewport: { width: 800, height: 450 } });
   let made = 0;
 
   for (const entry of entries) {
@@ -72,7 +72,7 @@ try {
     try {
       await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20000 });
       await page.waitForTimeout(700);
-      await page.screenshot({ path: out, type: 'jpeg', quality: 82 });
+      await page.screenshot({ path: out, type: 'jpeg', quality: 80 });
       made += 1;
       console.log(`cover  ${entry.id}`);
     } catch (error) {

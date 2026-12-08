@@ -71,6 +71,19 @@ let savingBrand = false;
 const queries = { templates: '', brands: '' };
 const brandDraft = { name: '', category: '', colors: '', font: '', notes: '' };
 
+const PAGE_SIZE = 24;
+let templateLimit = PAGE_SIZE;
+let brandLimit = PAGE_SIZE;
+let templateGrid: HTMLElement | null = null;
+let brandGrid: HTMLElement | null = null;
+let templateTimer: number | undefined;
+let brandTimer: number | undefined;
+const coverCache = new Map<string, string>();
+const coverWaiters = new Map<string, HTMLElement[]>();
+const coverQueue: Array<() => void> = [];
+let coverActive = 0;
+const COVER_CONCURRENCY = 3;
+
 type Mount = { dispose(): void };
 
 function makeRegion(el: HTMLElement) {
@@ -210,30 +223,67 @@ function ensureCoverObserver(): IntersectionObserver {
         for (const entry of entries) {
           if (!entry.isIntersecting) continue;
           coverObserver?.unobserve(entry.target);
-          void loadCover(entry.target as HTMLElement);
+          enqueueCover(entry.target as HTMLElement);
         }
       },
-      { root: bodyEl, rootMargin: '200px 0px' },
+      { root: bodyEl, rootMargin: '120px 0px' },
     );
   }
   return coverObserver;
 }
 
-async function loadCover(box: HTMLElement): Promise<void> {
+function showCover(box: HTMLElement, dataUrl: string): void {
+  const img = document.createElement('img');
+  img.alt = '';
+  img.decoding = 'async';
+  img.loading = 'lazy';
+  img.src = dataUrl;
+  box.replaceChildren(img);
+}
+
+function enqueueCover(box: HTMLElement): void {
   const id = box.dataset.coverId;
   if (!id) return;
+  const cached = coverCache.get(id);
+  if (cached) {
+    showCover(box, cached);
+    return;
+  }
+  const waiters = coverWaiters.get(id);
+  if (waiters) {
+    waiters.push(box);
+    return;
+  }
+  coverWaiters.set(id, [box]);
+  coverQueue.push(() => {
+    void loadCover(id);
+  });
+  pumpCovers();
+}
+
+function pumpCovers(): void {
+  while (coverActive < COVER_CONCURRENCY && coverQueue.length) {
+    const job = coverQueue.shift();
+    if (!job) break;
+    coverActive += 1;
+    job();
+  }
+}
+
+async function loadCover(id: string): Promise<void> {
   try {
     const { dataUrl } = await api<{ dataUrl: string }>(
       'GET',
       `/cover?kind=t&id=${encodeURIComponent(id)}`,
     );
-    const img = document.createElement('img');
-    img.alt = '';
-    img.loading = 'lazy';
-    img.src = dataUrl;
-    box.replaceChildren(img);
+    coverCache.set(id, dataUrl);
+    for (const box of coverWaiters.get(id) ?? []) showCover(box, dataUrl);
   } catch {
     /* keep the fallback */
+  } finally {
+    coverWaiters.delete(id);
+    coverActive -= 1;
+    pumpCovers();
   }
 }
 
@@ -323,6 +373,8 @@ function renderSteps(): void {
 
 function renderBody(): void {
   bodyRegion.clear();
+  templateGrid = null;
+  brandGrid = null;
   bodyEl.classList.remove('center');
 
   if (error) {
@@ -424,13 +476,18 @@ function renderTemplateStep(): void {
       autofocus: true,
       onChange: (value: string) => {
         queries.templates = value;
-        fillTemplateGrid(grid);
+        templateLimit = PAGE_SIZE;
+        window.clearTimeout(templateTimer);
+        templateTimer = window.setTimeout(() => {
+          if (templateGrid) fillTemplateGrid(templateGrid);
+        }, 120);
       },
     }),
   );
 
   const grid = document.createElement('div');
   grid.className = 'ds-grid';
+  templateGrid = grid;
   bodyEl.append(grid);
 
   if (!templates.length) {
@@ -470,7 +527,7 @@ function fillTemplateGrid(grid: HTMLElement): void {
     return;
   }
 
-  for (const entry of items) {
+  for (const entry of items.slice(0, templateLimit)) {
     const card = document.createElement('button');
     card.type = 'button';
     card.className = `ds-card${template?.id === entry.id ? ' on' : ''}`;
@@ -488,6 +545,18 @@ function fillTemplateGrid(grid: HTMLElement): void {
       renderAll();
     };
     grid.append(card);
+  }
+
+  if (items.length > templateLimit) {
+    const more = document.createElement('button');
+    more.type = 'button';
+    more.className = 'ds-more';
+    more.textContent = `Show more · ${items.length - templateLimit} left`;
+    more.onclick = () => {
+      templateLimit += PAGE_SIZE;
+      fillTemplateGrid(grid);
+    };
+    grid.append(more);
   }
 }
 
@@ -570,13 +639,18 @@ function renderBrandStep(): void {
       autofocus: true,
       onChange: (value: string) => {
         queries.brands = value;
-        fillBrandGrid(grid);
+        brandLimit = PAGE_SIZE;
+        window.clearTimeout(brandTimer);
+        brandTimer = window.setTimeout(() => {
+          if (brandGrid) fillBrandGrid(brandGrid);
+        }, 120);
       },
     }),
   );
 
   const grid = document.createElement('div');
   grid.className = 'ds-grid';
+  brandGrid = grid;
   bodyEl.append(grid);
   fillBrandGrid(grid);
 }
@@ -618,7 +692,7 @@ function fillBrandGrid(grid: HTMLElement): void {
     return [entry.name, entry.category, entry.description].join(' ').toLowerCase().includes(q);
   });
 
-  for (const entry of items) {
+  for (const entry of items.slice(0, brandLimit)) {
     const card = document.createElement('button');
     card.type = 'button';
     card.className = `ds-card${brand?.id === entry.id ? ' on' : ''}`;
@@ -647,6 +721,18 @@ function fillBrandGrid(grid: HTMLElement): void {
 
   if (!items.length && q) {
     grid.append(emptyNode('No match', 'Try another word, or use No brand.'));
+  }
+
+  if (items.length > brandLimit) {
+    const more = document.createElement('button');
+    more.type = 'button';
+    more.className = 'ds-more';
+    more.textContent = `Show more · ${items.length - brandLimit} left`;
+    more.onclick = () => {
+      brandLimit += PAGE_SIZE;
+      fillBrandGrid(grid);
+    };
+    grid.append(more);
   }
 }
 

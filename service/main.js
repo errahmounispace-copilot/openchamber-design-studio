@@ -233,6 +233,7 @@ var PREVIEW_KEY = crypto.randomBytes(18).toString("hex");
 var serviceHost = createServiceHost({ env: process.env });
 var libraryPath = null;
 var index = null;
+var scanPromise = null;
 function expandHome(value) {
   if (value === "~")
     return os.homedir();
@@ -541,8 +542,15 @@ async function getIndex(force = false) {
     return null;
   if (!force && index && index.root === libraryPath)
     return index;
-  index = await scanLibrary(libraryPath);
-  return index;
+  if (scanPromise)
+    return scanPromise;
+  scanPromise = scanLibrary(libraryPath).then((next) => {
+    index = next;
+    return next;
+  }).finally(() => {
+    scanPromise = null;
+  });
+  return scanPromise;
 }
 function matches(query, fields) {
   const q = query.trim().toLowerCase();
