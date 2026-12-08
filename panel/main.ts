@@ -59,6 +59,7 @@ let brandFormOpen = false;
 let brandFormError = '';
 let savingBrand = false;
 let brandDetail: Brand | null = null;
+let docFontSize = 14;
 const queries = { templates: '', brands: '' };
 const brandDraft = { name: '', category: '', colors: '', font: '', notes: '' };
 
@@ -551,6 +552,16 @@ function renderBrandDetail(): void {
   if (!brandDetail) return;
   const entry = brandDetail;
 
+  const bar = document.createElement('div');
+  bar.className = 'ds-preview-bar';
+  bar.innerHTML = `
+    <div class="ds-size" role="group" aria-label="Preview text size">
+      <button type="button" data-size="-1" aria-label="Decrease text size">−</button>
+      <span class="val" data-size-label>${docFontSize}px</span>
+      <button type="button" data-size="1" aria-label="Increase text size">+</button>
+    </div>
+    <button type="button" class="ds-quiet" data-close-preview>Close preview</button>`;
+
   const head = document.createElement('div');
   head.className = 'ds-summary';
   const swatches = entry.colors
@@ -561,12 +572,28 @@ function renderBrandDetail(): void {
     <div class="ds-summary-row"><span class="k">Category</span><span class="v">${esc(entry.category || 'Custom')}</span></div>
     <div class="ds-summary-row"><span class="k">Palette</span><span class="v ds-swatches" style="margin-left:0">${swatches}</span></div>
     ${entry.font ? `<div class="ds-summary-row"><span class="k">Type</span><span class="v" style="font-family:'${esc(brandFont(entry.font))}',serif">Aa · ${esc(entry.font)}</span></div>` : ''}`;
-  bodyEl.append(head);
 
   const doc = document.createElement('div');
   doc.className = 'ds-doc';
+  doc.style.fontSize = `${docFontSize}px`;
   doc.textContent = 'Loading DESIGN.md…';
-  bodyEl.append(doc);
+
+  bodyEl.append(bar, head, doc);
+
+  const label = bar.querySelector<HTMLElement>('[data-size-label]');
+  bar.querySelectorAll<HTMLButtonElement>('[data-size]').forEach((button) => {
+    button.addEventListener('click', () => {
+      docFontSize = Math.min(24, Math.max(10, docFontSize + Number(button.dataset.size)));
+      if (label) label.textContent = `${docFontSize}px`;
+      doc.style.fontSize = `${docFontSize}px`;
+      void host.storage.set('docFontSize', docFontSize);
+    });
+  });
+  bar.querySelector<HTMLButtonElement>('[data-close-preview]')?.addEventListener('click', () => {
+    brandDetail = null;
+    renderAll();
+  });
+
   void api<{ design: string }>('GET', `/entry?kind=brand&id=${encodeURIComponent(entry.id)}`)
     .then((data) => {
       doc.textContent = data.design;
@@ -811,16 +838,6 @@ function renderFoot(): void {
   }
 
   if (brandDetail) {
-    footRegion.add(
-      mountButton(footEl, {
-        label: 'Back',
-        variant: 'ghost',
-        onClick: () => {
-          brandDetail = null;
-          renderAll();
-        },
-      }),
-    );
     const grow = document.createElement('div');
     grow.className = 'grow';
     footEl.append(grow);
@@ -994,6 +1011,10 @@ host.onReady((context) => {
   booted = true;
   void (async () => {
     await load();
+    const storedSize = await host.storage.get('docFontSize');
+    if (typeof storedSize === 'number' && storedSize >= 10 && storedSize <= 24) {
+      docFontSize = storedSize;
+    }
     renderAll();
   })();
 });

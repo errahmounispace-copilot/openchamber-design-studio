@@ -198,11 +198,29 @@
       .ds-hint { font-size: 0.75rem; color: var(--oc-muted, #999); line-height: 1.5; }
 
       .ds-doc {
-        font-family: var(--oc-mono, ui-monospace, monospace); font-size: 0.68rem; line-height: 1.55;
+        font-family: var(--oc-mono, ui-monospace, monospace); font-size: 14px; line-height: 1.55;
         white-space: pre-wrap; border: 1px solid var(--oc-border, #333); border-radius: 8px;
         padding: 10px; background: var(--oc-elevated, #1a1a1a); color: var(--oc-muted, #999);
         overflow: auto;
       }
+      .ds-preview-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+      .ds-size { display: inline-flex; align-items: center; border: 1px solid var(--oc-border, #333); border-radius: 7px; overflow: hidden; }
+      .ds-size button {
+        border: 0; background: transparent; color: var(--oc-fg, #eee); width: 26px; height: 26px;
+        cursor: pointer; font: inherit; font-size: 0.9rem; line-height: 1; padding: 0;
+      }
+      .ds-size button:hover { background: var(--oc-hover, #222); }
+      .ds-size .val {
+        min-width: 42px; text-align: center; font-size: 0.68rem; color: var(--oc-muted, #999);
+        border-left: 1px solid var(--oc-border, #333); border-right: 1px solid var(--oc-border, #333);
+        padding: 0 4px; line-height: 26px;
+      }
+      .ds-quiet {
+        margin-left: auto; border: 1px solid var(--oc-border, #333); background: transparent;
+        color: var(--oc-fg, #eee); border-radius: 6px; padding: 4px 9px; font: inherit;
+        font-size: 0.68rem; cursor: pointer;
+      }
+      .ds-quiet:hover { background: var(--oc-hover, #222); }
     </style>
   </head>
   <body>
