@@ -3,6 +3,7 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import {
   createServiceHost,
   MENTIONS_SEARCH_PATH,
@@ -52,6 +53,8 @@ type Config = { libraryPath: string | null };
 
 const CONFIG_DIR = path.join(os.homedir(), '.config', 'openchamber-design-studio');
 const CONFIG_FILE = path.join(CONFIG_DIR, 'config.json');
+const PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const BUNDLED_LIBRARY = path.join(PACKAGE_ROOT, 'presets');
 const PORT = Number(process.env.OPENCHAMBER_SERVICE_PORT ?? 0);
 const TOKEN = process.env.OPENCHAMBER_SERVICE_TOKEN ?? '';
 const PREVIEW_KEY = crypto.randomBytes(18).toString('hex');
@@ -78,7 +81,7 @@ async function isDir(target: string): Promise<boolean> {
 function defaultLibraryPath(): string | null {
   const fromEnv = process.env.DESIGN_STUDIO_LIBRARY;
   if (fromEnv && fromEnv.trim()) return expandHome(fromEnv.trim());
-  return null;
+  return BUNDLED_LIBRARY;
 }
 
 async function loadConfig(): Promise<void> {
@@ -336,6 +339,16 @@ async function readCapped(file: string, max: number): Promise<string> {
   }
 }
 
+async function readSkillBody(file: string, max: number): Promise<string> {
+  try {
+    const raw = await fsp.readFile(file, 'utf8');
+    const { body } = splitFrontmatter(raw);
+    return cap(body.trim() || raw, max);
+  } catch {
+    return '';
+  }
+}
+
 type ComposeInput = { templateId?: string | null; brandId?: string | null; brief?: string };
 
 async function composePrompt(input: ComposeInput): Promise<{ text: string; title: string }> {
@@ -359,7 +372,7 @@ async function composePrompt(input: ComposeInput): Promise<{ text: string; title
   }
 
   if (template) {
-    const skill = await readCapped(template.skillPath, 7000);
+    const skill = await readSkillBody(template.skillPath, 7000);
     parts.push(
       `Design template: ${template.name}${template.mode ? ` (mode: ${template.mode})` : ''}\nLocation: ${template.dir}\n\n${skill}`,
     );
@@ -385,7 +398,7 @@ async function resolveMention(id: string): Promise<string | null> {
   if (id.startsWith('t:')) {
     const template = lib.templates.find((t) => t.id === id.slice(2));
     if (!template) return null;
-    const skill = await readCapped(template.skillPath, 14500);
+    const skill = await readSkillBody(template.skillPath, 14500);
     return cap(
       `Design template: ${template.name}${template.mode ? ` (mode: ${template.mode})` : ''}\nLocation: ${template.dir}\nRead this SKILL.md and the references/assets beside it before building.\n\n${skill}`,
       15900,

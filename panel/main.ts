@@ -46,6 +46,8 @@ const stepsEl = document.getElementById('ds-steps') as HTMLElement;
 const footEl = document.getElementById('ds-foot') as HTMLElement;
 const titleEl = document.getElementById('ds-title') as HTMLElement;
 const subEl = document.getElementById('ds-sub') as HTMLElement;
+const closeBtn = document.getElementById('ds-close') as HTMLButtonElement;
+const settingsBtn = document.getElementById('ds-settings') as HTMLButtonElement;
 
 let booted = false;
 let info: Info | null = null;
@@ -127,9 +129,8 @@ function previewUrl(forTemplate: Template): string | null {
   return `${info.previewBase}/t/${encodeURIComponent(forTemplate.id)}/${rel}?k=${encodeURIComponent(info.previewKey)}`;
 }
 
-function brandUrl(forBrand: Brand): string | null {
-  if (!info) return null;
-  return `${info.previewBase}/b/${encodeURIComponent(forBrand.id)}/DESIGN.md?k=${encodeURIComponent(info.previewKey)}`;
+function reportError(cause: unknown): string {
+  return cause instanceof Error ? cause.message : String(cause);
 }
 
 /* ------------------------------------------------------------------ */
@@ -149,7 +150,7 @@ async function load(): Promise<void> {
     brands = brandList.items ?? [];
     if (!info.configured) settingsOpen = true;
   } catch (cause) {
-    error = cause instanceof Error ? cause.message : String(cause);
+    error = reportError(cause);
   }
 }
 
@@ -183,13 +184,23 @@ function renderSteps(): void {
     }
     const el = document.createElement('div');
     el.className = `ds-step${step === n ? ' on' : ''}${step > n ? ' done' : ''}`;
+    el.tabIndex = 0;
+    el.setAttribute('role', 'button');
+    el.setAttribute('aria-current', step === n ? 'step' : 'false');
     const num = document.createElement('span');
     num.className = 'num';
     num.textContent = step > n ? '✓' : String(n);
     el.append(num, document.createTextNode(labels[n - 1]));
-    el.onclick = () => {
+    const go = () => {
       step = n;
       renderAll();
+    };
+    el.onclick = go;
+    el.onkeydown = (event) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        go();
+      }
     };
     stepsEl.append(el);
   }
@@ -202,6 +213,7 @@ function renderBody(): void {
   if (error) {
     const banner = document.createElement('div');
     banner.className = 'ds-banner error';
+    banner.setAttribute('role', 'alert');
     banner.textContent = error;
     bodyEl.append(banner);
     const retry = document.createElement('div');
@@ -246,6 +258,7 @@ function renderSettings(): void {
   if (settingsError) {
     const banner = document.createElement('div');
     banner.className = 'ds-banner error';
+    banner.setAttribute('role', 'alert');
     banner.textContent = settingsError;
     bodyEl.append(banner);
   }
@@ -271,7 +284,7 @@ function renderSettings(): void {
 
   const hint = document.createElement('div');
   hint.className = 'ds-hint';
-  hint.textContent = `Read live from the checkout. Config is saved at ${info.configFile}.`;
+  hint.textContent = `Bundled presets ship with the extension. Point this at an Open Design checkout for the full library. Config: ${info.configFile}.`;
   bodyEl.append(hint);
 
   if (info.libraryPath) {
@@ -306,6 +319,18 @@ function renderTemplateStep(): void {
   if (!templates.length) {
     bodyEl.append(
       emptyNode('No templates found', 'Check the library folder in settings, then refresh.'),
+    );
+    const action = document.createElement('div');
+    bodyEl.append(action);
+    bodyRegion.add(
+      mountButton(action, {
+        label: 'Open settings',
+        variant: 'secondary',
+        onClick: () => {
+          settingsOpen = true;
+          renderAll();
+        },
+      }),
     );
     return;
   }
@@ -445,9 +470,9 @@ function renderBriefStep(): void {
   const summary = document.createElement('div');
   summary.className = 'ds-summary';
   summary.innerHTML = `
-    <div class="ds-summary-row"><span class="k">Template</span><span class="v">${esc(template.name)}</span><span class="change" data-go="1">change</span></div>
-    <div class="ds-summary-row"><span class="k">Brand</span><span class="v">${brand ? esc(brand.name) : 'No brand'}</span><span class="change" data-go="2">change</span></div>`;
-  summary.querySelectorAll<HTMLElement>('[data-go]').forEach((el) => {
+    <div class="ds-summary-row"><span class="k">Template</span><span class="v">${esc(template.name)}</span><button type="button" class="change" data-go="1">Change</button></div>
+    <div class="ds-summary-row"><span class="k">Brand</span><span class="v">${brand ? esc(brand.name) : 'No brand'}</span><button type="button" class="change" data-go="2">Change</button></div>`;
+  summary.querySelectorAll<HTMLButtonElement>('.change').forEach((el) => {
     el.onclick = () => {
       step = Number(el.dataset.go);
       renderAll();
@@ -499,16 +524,16 @@ function renderFoot(): void {
         },
       }),
     );
-    footRegion.add(
-      mountButton(footEl, {
-        label: 'Refresh library',
-        variant: 'secondary',
-        onClick: () => {
-          void refreshLibrary();
-        },
-      }),
-    );
     if (info?.configured) {
+      footRegion.add(
+        mountButton(footEl, {
+          label: 'Refresh library',
+          variant: 'secondary',
+          onClick: () => {
+            void refreshLibrary();
+          },
+        }),
+      );
       footRegion.add(
         mountButton(footEl, {
           label: 'Close settings',
@@ -520,6 +545,14 @@ function renderFoot(): void {
         }),
       );
     }
+    return;
+  }
+
+  if (step === 1) {
+    const note = document.createElement('span');
+    note.className = 'ds-note';
+    note.textContent = 'Pick a template to continue';
+    footEl.append(note);
     return;
   }
 
@@ -537,7 +570,7 @@ function renderFoot(): void {
   }
 
   const grow = document.createElement('div');
-  grow.style.flex = '1';
+  grow.className = 'grow';
   footEl.append(grow);
 
   if (step === 2) {
@@ -552,32 +585,32 @@ function renderFoot(): void {
         },
       }),
     );
+    return;
   }
 
-  if (step === 3) {
-    const url = template ? previewUrl(template) : null;
-    if (url) {
-      footRegion.add(
-        mountButton(footEl, {
-          label: 'Preview',
-          variant: 'secondary',
-          onClick: () => {
-            void host.openUrl(url);
-          },
-        }),
-      );
-    }
+  const url = template ? previewUrl(template) : null;
+  if (url) {
     footRegion.add(
       mountButton(footEl, {
-        label: busy ? 'Attaching…' : 'Attach to message',
-        variant: 'primary',
-        disabled: busy || !template,
+        label: 'Preview',
+        variant: 'secondary',
         onClick: () => {
-          void attach();
+          void host.openUrl(url);
         },
       }),
     );
   }
+  footRegion.add(
+    mountButton(footEl, {
+      label: 'Attach to message',
+      variant: 'primary',
+      loading: busy,
+      disabled: busy || !template,
+      onClick: () => {
+        void attach();
+      },
+    }),
+  );
 }
 
 /* ------------------------------------------------------------------ */
@@ -592,7 +625,7 @@ async function saveSettings(): Promise<void> {
     await load();
     renderAll();
   } catch (cause) {
-    settingsError = cause instanceof Error ? cause.message : String(cause);
+    settingsError = reportError(cause);
     renderAll();
   }
 }
@@ -604,7 +637,7 @@ async function refreshLibrary(): Promise<void> {
     await load();
     renderAll();
   } catch (cause) {
-    settingsError = cause instanceof Error ? cause.message : String(cause);
+    settingsError = reportError(cause);
     renderAll();
   }
 }
@@ -627,11 +660,14 @@ async function attach(): Promise<void> {
       url: previewUrl(template) ?? 'https://github.com/nexu-io/open-design',
       text: composed.text,
     });
+    busy = false;
+    renderFoot();
+    await host.toast({ kind: 'success', message: 'Design attached to the message' });
     await host.close();
   } catch (cause) {
-    error = cause instanceof Error ? cause.message : String(cause);
     busy = false;
-    renderAll();
+    renderFoot();
+    await host.toast({ kind: 'error', message: reportError(cause) });
   }
 }
 
@@ -639,8 +675,14 @@ async function attach(): Promise<void> {
 /* Host wiring                                                         */
 /* ------------------------------------------------------------------ */
 
-(document.getElementById('ds-close') as HTMLElement).onclick = () => {
+closeBtn.onclick = () => {
   void host.close();
+};
+
+settingsBtn.onclick = () => {
+  settingsOpen = !settingsOpen;
+  settingsError = '';
+  renderAll();
 };
 
 host.onResolve(async ({ command, args }) => {
@@ -664,6 +706,7 @@ host.onResolve(async ({ command, args }) => {
 
 host.onReady((context) => {
   applyHostReady(context, document.documentElement);
+  closeBtn.hidden = context.surface === 'panel';
   if (booted) return;
   booted = true;
   void (async () => {

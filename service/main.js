@@ -4,6 +4,7 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
 import crypto from "node:crypto";
+import { fileURLToPath } from "node:url";
 // node_modules/@openchamber/sdk/dist/scrollbar-style.js
 var GUEST_SCROLLING_ATTRIBUTE = "data-oc-scrolling";
 var GUEST_SCROLLBAR_CSS = `
@@ -223,6 +224,8 @@ var CONTROLLERS = new Set(SURFACE_CONTROLLERS);
 // service/main.ts
 var CONFIG_DIR = path.join(os.homedir(), ".config", "openchamber-design-studio");
 var CONFIG_FILE = path.join(CONFIG_DIR, "config.json");
+var PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+var BUNDLED_LIBRARY = path.join(PACKAGE_ROOT, "presets");
 var PORT = Number(process.env.OPENCHAMBER_SERVICE_PORT ?? 0);
 var TOKEN = process.env.OPENCHAMBER_SERVICE_TOKEN ?? "";
 var PREVIEW_KEY = crypto.randomBytes(18).toString("hex");
@@ -247,7 +250,7 @@ function defaultLibraryPath() {
   const fromEnv = process.env.DESIGN_STUDIO_LIBRARY;
   if (fromEnv && fromEnv.trim())
     return expandHome(fromEnv.trim());
-  return null;
+  return BUNDLED_LIBRARY;
 }
 async function loadConfig() {
   let saved = null;
@@ -477,6 +480,15 @@ async function readCapped(file, max) {
     return "";
   }
 }
+async function readSkillBody(file, max) {
+  try {
+    const raw = await fsp.readFile(file, "utf8");
+    const { body } = splitFrontmatter(raw);
+    return cap(body.trim() || raw, max);
+  } catch {
+    return "";
+  }
+}
 async function composePrompt(input) {
   const lib = await getIndex();
   const template = input.templateId ? lib?.templates.find((t) => t.id === input.templateId) : undefined;
@@ -495,7 +507,7 @@ Location: ${brand.designPath}
 ${design}`);
   }
   if (template) {
-    const skill = await readCapped(template.skillPath, 7000);
+    const skill = await readSkillBody(template.skillPath, 7000);
     parts.push(`Design template: ${template.name}${template.mode ? ` (mode: ${template.mode})` : ""}
 Location: ${template.dir}
 
@@ -523,7 +535,7 @@ async function resolveMention(id) {
     const template = lib.templates.find((t) => t.id === id.slice(2));
     if (!template)
       return null;
-    const skill = await readCapped(template.skillPath, 14500);
+    const skill = await readSkillBody(template.skillPath, 14500);
     return cap(`Design template: ${template.name}${template.mode ? ` (mode: ${template.mode})` : ""}
 Location: ${template.dir}
 Read this SKILL.md and the references/assets beside it before building.
