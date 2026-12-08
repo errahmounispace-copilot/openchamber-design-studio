@@ -44,9 +44,6 @@ const host = connectHost();
 const bodyEl = document.getElementById('ds-body') as HTMLElement;
 const stepsEl = document.getElementById('ds-steps') as HTMLElement;
 const footEl = document.getElementById('ds-foot') as HTMLElement;
-const titleEl = document.getElementById('ds-title') as HTMLElement;
-const subEl = document.getElementById('ds-sub') as HTMLElement;
-const closeBtn = document.getElementById('ds-close') as HTMLButtonElement;
 
 let booted = false;
 let info: Info | null = null;
@@ -315,10 +312,6 @@ async function load(): Promise<void> {
 /* ------------------------------------------------------------------ */
 
 function renderAll(): void {
-  titleEl.textContent = 'New design';
-  subEl.textContent = info
-    ? `${templates.length} templates · ${brands.length} brands`
-    : 'Compose a brief for the agent';
   renderSteps();
   renderBody();
   renderFoot();
@@ -906,10 +899,6 @@ async function attach(): Promise<void> {
 /* Host wiring                                                         */
 /* ------------------------------------------------------------------ */
 
-closeBtn.onclick = () => {
-  void host.close();
-};
-
 host.onResolve(async ({ command, args }) => {
   if (command !== 'design') return null;
   const stored = (await host.storage.get('selection')) as
@@ -931,7 +920,6 @@ host.onResolve(async ({ command, args }) => {
 
 host.onReady((context) => {
   applyHostReady(context, document.documentElement);
-  closeBtn.hidden = context.surface === 'panel';
   if (booted) return;
   booted = true;
   void (async () => {
