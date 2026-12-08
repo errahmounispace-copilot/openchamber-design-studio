@@ -25,6 +25,7 @@ type TemplateEntry = {
   dir: string;
   skillPath: string;
   exampleRel: string | null;
+  coverRel: string | null;
 };
 
 type BrandEntry = {
@@ -32,10 +33,12 @@ type BrandEntry = {
   name: string;
   category: string;
   description: string;
+  font: string;
   colors: string[];
   dir: string;
   designPath: string;
   hasTokens: boolean;
+  custom: boolean;
 };
 
 type LibraryIndex = {
@@ -53,6 +56,7 @@ type Config = { libraryPath: string | null };
 
 const CONFIG_DIR = path.join(os.homedir(), '.config', 'openchamber-design-studio');
 const CONFIG_FILE = path.join(CONFIG_DIR, 'config.json');
+const CUSTOM_BRANDS_DIR = path.join(CONFIG_DIR, 'brands');
 const PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BUNDLED_LIBRARY = path.join(PACKAGE_ROOT, 'presets');
 const PORT = Number(process.env.OPENCHAMBER_SERVICE_PORT ?? 0);
@@ -106,6 +110,79 @@ async function saveConfig(next: string | null): Promise<void> {
   libraryPath = next;
   index = null;
   await publishInstructions();
+}
+
+const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
+
+async function createCustomBrand(input: Record<string, unknown>): Promise<BrandEntry> {
+  const name = String(input.name ?? '').trim().slice(0, 80);
+  if (!name) throw new Error('A brand name is required');
+
+  const category = String(input.category ?? '').trim().slice(0, 60);
+  const notes = String(input.notes ?? '').trim().slice(0, 500);
+  const font = String(input.font ?? '')
+    .replace(/["'`\\<>;{}]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 80);
+
+  const colors = Array.isArray(input.colors)
+    ? [...new Set(input.colors.map((c) => String(c).trim()))].filter((c) => HEX_COLOR.test(c)).slice(0, 12)
+    : [];
+  if (!colors.length) colors.push('#111111', '#f5f5f5');
+
+  const base =
+    name
+      .toLowerCase()
+      .normalize('NFKD')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 40) || 'brand';
+
+  let id = `custom-${base}`;
+  let suffix = 2;
+  while (await isDir(path.join(CUSTOM_BRANDS_DIR, id))) {
+    id = `custom-${base}-${suffix}`;
+    suffix += 1;
+  }
+
+  const palette = colors
+    .map((color, at) => {
+      const role = at === 0 ? 'Primary' : at === 1 ? 'Secondary' : `Accent ${at - 1}`;
+      return `- **${role}:** \`${color}\``;
+    })
+    .join('\n');
+
+  const design = [
+    `# ${name}`,
+    '',
+    `> Category: ${category || 'Custom'}`,
+    `> ${notes || 'A custom design system made in Design Studio.'}`,
+    '',
+    '## Color Palette & Roles',
+    palette,
+    '',
+    '## Typography Rules',
+    `- **Font:** \`${font || 'system-ui, sans-serif'}\``,
+    '',
+    '## Agent Prompt Guide',
+    '- Stay inside this palette; do not invent new hex values.',
+    '- One accent per screen, generous whitespace, clear hierarchy.',
+  ].join('\n');
+
+  const dir = path.join(CUSTOM_BRANDS_DIR, id);
+  await fsp.mkdir(dir, { recursive: true });
+  const designPath = path.join(dir, 'DESIGN.md');
+  await fsp.writeFile(designPath, design, 'utf8');
+  index = null;
+
+  return {
+    ...parseBrand(id, design),
+    dir,
+    designPath,
+    hasTokens: false,
+    custom: true,
+  };
 }
 
 /* ------------------------------------------------------------------ */
@@ -209,7 +286,18 @@ function inferMode(id: string, text: string): string {
   return 'template';
 }
 
-function parseBrand(id: string, text: string): Omit<BrandEntry, 'dir' | 'designPath' | 'hasTokens'> {
+function extractFont(text: string): string {
+  const direct = /font-family\s*:\s*([^;\n}]+)/i.exec(text);
+  const line = text.split(/\r?\n/).find((l) => /font/i.test(l) && /`[^`]+`/.test(l));
+  const raw = direct?.[1] ?? (line ? /`([^`]+)`/.exec(line)?.[1] ?? '' : '');
+  const first = raw.split(',')[0] ?? '';
+  return first.replace(/["'`\\<>;{}]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80);
+}
+
+function parseBrand(
+  id: string,
+  text: string,
+): Omit<BrandEntry, 'dir' | 'designPath' | 'hasTokens' | 'custom'> {
   const lines = text.split(/\r?\n/);
   const heading = lines.find((line) => /^#\s+/.test(line));
   const name = heading ? heading.replace(/^#\s+/, '').trim() : id;
@@ -231,6 +319,7 @@ function parseBrand(id: string, text: string): Omit<BrandEntry, 'dir' | 'designP
     name,
     category,
     description: quotes.slice(0, 3).join(' ').trim(),
+    font: extractFont(text),
     colors: colors.slice(0, 24),
   };
 }
@@ -273,6 +362,7 @@ async function scanLibrary(root: string): Promise<LibraryIndex> {
         dir,
         skillPath,
         exampleRel: await firstExisting(['example.html', 'index.html', path.join('assets', 'template.html')], dir),
+        coverRel: await firstExisting(['cover.jpg', 'cover.jpeg', 'cover.webp', 'cover.png', 'thumbnail.png', 'thumbnail.jpg'], dir),
       });
     }
   }
@@ -293,6 +383,28 @@ async function scanLibrary(root: string): Promise<LibraryIndex> {
         dir,
         designPath,
         hasTokens: await firstExisting(['tokens.css'], dir) !== null,
+        custom: false,
+      });
+    }
+  }
+
+  if (await isDir(CUSTOM_BRANDS_DIR)) {
+    for (const entry of await fsp.readdir(CUSTOM_BRANDS_DIR, { withFileTypes: true })) {
+      if (!entry.isDirectory() || entry.name.startsWith('.')) continue;
+      const dir = path.join(CUSTOM_BRANDS_DIR, entry.name);
+      const designPath = path.join(dir, 'DESIGN.md');
+      let text: string;
+      try {
+        text = await fsp.readFile(designPath, 'utf8');
+      } catch {
+        continue;
+      }
+      brands.push({
+        ...parseBrand(entry.name, text),
+        dir,
+        designPath,
+        hasTokens: false,
+        custom: true,
       });
     }
   }
@@ -303,7 +415,7 @@ async function scanLibrary(root: string): Promise<LibraryIndex> {
     return at === -1 ? order.length : at;
   };
   templates.sort((a, b) => modeRank(a.mode) - modeRank(b.mode) || a.name.localeCompare(b.name));
-  brands.sort((a, b) => a.name.localeCompare(b.name));
+  brands.sort((a, b) => Number(b.custom) - Number(a.custom) || a.name.localeCompare(b.name));
 
   return { root, templates, brands, scannedAt: Date.now() };
 }
@@ -526,18 +638,20 @@ async function handlePreview(
     res.writeHead(400).end();
     return;
   }
-
-  const root = path.resolve(
-    kind === 't'
-      ? path.join(libraryPath, 'design-templates')
-      : kind === 'b'
-        ? path.join(libraryPath, 'design-systems')
-        : '',
-  );
-  if (!kind || (kind !== 't' && kind !== 'b')) {
+  if (kind !== 't' && kind !== 'b') {
     res.writeHead(404).end();
     return;
   }
+
+  const lib = await getIndex();
+  const brandEntry = kind === 'b' ? lib?.brands.find((b) => b.id === id) : undefined;
+  const root = path.resolve(
+    kind === 't'
+      ? path.join(libraryPath, 'design-templates')
+      : brandEntry?.custom
+        ? CUSTOM_BRANDS_DIR
+        : path.join(libraryPath, 'design-systems'),
+  );
 
   const base = path.join(root, id);
   let rest = segments.slice(3).join('/');
@@ -690,6 +804,39 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     }
     await saveConfig(next);
     sendJson(res, 200, { libraryPath: next });
+    return;
+  }
+
+  if (route === '/brands' && req.method === 'POST') {
+    try {
+      const created = await createCustomBrand((await readBody(req)) as Record<string, unknown>);
+      sendJson(res, 201, created);
+    } catch (cause) {
+      sendJson(res, 400, { error: cause instanceof Error ? cause.message : String(cause) });
+    }
+    return;
+  }
+
+  if (route === '/cover') {
+    const kind = url.searchParams.get('kind') === 'b' ? 'b' : 't';
+    const id = url.searchParams.get('id') ?? '';
+    const lib = await getIndex();
+    const entry =
+      kind === 't' ? lib?.templates.find((t) => t.id === id) : lib?.brands.find((b) => b.id === id);
+    const file = kind === 't' ? (entry as TemplateEntry | undefined)?.coverRel : null;
+    if (!entry || !file) {
+      sendJson(res, 404, { error: 'no cover' });
+      return;
+    }
+    const target = path.join(entry.dir, file);
+    const stat = await fsp.stat(target);
+    if (stat.size > 4_000_000) {
+      sendJson(res, 413, { error: 'cover too large' });
+      return;
+    }
+    const mime = MIME[path.extname(target).toLowerCase()] ?? 'image/png';
+    const bytes = await fsp.readFile(target);
+    sendJson(res, 200, { dataUrl: `data:${mime};base64,${bytes.toString('base64')}` });
     return;
   }
 

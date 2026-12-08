@@ -14,6 +14,7 @@ type Template = {
   platform: string;
   tags: string[];
   exampleRel: string | null;
+  coverRel: string | null;
 };
 
 type Brand = {
@@ -21,8 +22,10 @@ type Brand = {
   name: string;
   category: string;
   description: string;
+  font: string;
   colors: string[];
   hasTokens: boolean;
+  custom: boolean;
 };
 
 type Info = {
@@ -62,7 +65,11 @@ let settingsError = '';
 let libraryDraft = '';
 let error = '';
 let busy = false;
+let brandFormOpen = false;
+let brandFormError = '';
+let savingBrand = false;
 const queries = { templates: '', brands: '' };
+const brandDraft = { name: '', category: '', colors: '', font: '', notes: '' };
 
 type Mount = { dispose(): void };
 
@@ -131,6 +138,114 @@ function previewUrl(forTemplate: Template): string | null {
 
 function reportError(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause);
+}
+
+const MODE_ICONS: Record<string, string> = {
+  prototype:
+    '<rect x="2.5" y="3.5" width="15" height="13" rx="2"/><path d="M2.5 7h15"/>',
+  deck:
+    '<rect x="2.5" y="4" width="12" height="9" rx="1.5"/><path d="M17.5 6.5v7a2 2 0 0 1-2 2H6"/><path d="M6.5 16.5h5"/>',
+  template:
+    '<rect x="3" y="3" width="5.5" height="5.5" rx="1"/><rect x="11.5" y="3" width="5.5" height="5.5" rx="1"/><rect x="3" y="11.5" width="5.5" height="5.5" rx="1"/><rect x="11.5" y="11.5" width="5.5" height="5.5" rx="1"/>',
+  image:
+    '<rect x="2.5" y="4" width="15" height="12" rx="2"/><circle cx="7" cy="8.5" r="1.4"/><path d="M4 15l4.5-4.5 3 3 2-2L17.5 15"/>',
+  video:
+    '<rect x="2.5" y="4.5" width="15" height="11" rx="2"/><path d="M8.5 8l4 2.5-4 2.5z" fill="currentColor" stroke="none"/>',
+  audio:
+    '<path d="M3.5 10h.01M6.5 7v6M9.5 4.5v11M12.5 7v6M15.5 8.5v3M18 10h.01"/>',
+  utility:
+    '<path d="M3.5 6.5h7M14 6.5h2.5M3.5 13.5h2.5M9 13.5h7.5"/><circle cx="12" cy="6.5" r="2"/><circle cx="7" cy="13.5" r="2"/>',
+  'live-artifact': '<path d="M3 16.5V9M7.5 16.5V4.5M12 16.5v-5M16.5 16.5V7"/>',
+};
+
+function modeClass(mode: string): string {
+  return `mode-${(mode || 'template').toLowerCase().replace(/[^a-z-]/g, '')}`;
+}
+
+function modeIcon(mode: string): string {
+  const paths = MODE_ICONS[(mode || '').toLowerCase()] ?? MODE_ICONS.template;
+  return `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+}
+
+const CATEGORY_COLORS: Record<string, string> = {
+  design: '#06b6d4',
+  marketing: '#f97316',
+  product: '#84cc16',
+  finance: '#eab308',
+  operation: '#a855f7',
+  engineering: '#64748b',
+  research: '#14b8a6',
+  policy: '#ef4444',
+  education: '#0ea5e9',
+  strategy: '#d946ef',
+  'live-artifacts': '#f43f5e',
+  hr: '#fb7185',
+  sale: '#22c55e',
+  personal: '#8b5cf6',
+};
+
+function categoryColor(name: string): string {
+  const key = name.trim().toLowerCase();
+  if (CATEGORY_COLORS[key]) return CATEGORY_COLORS[key];
+  let hash = 0;
+  for (const ch of key) hash = (hash * 31 + ch.charCodeAt(0)) % 360;
+  return `hsl(${hash} 60% 55%)`;
+}
+
+function brandFont(font: string): string {
+  return font.replace(/[^a-zA-Z0-9 \-_,.]/g, '');
+}
+
+function brandUrl(forBrand: Brand): string | null {
+  if (!info) return null;
+  return `${info.previewBase}/b/${encodeURIComponent(forBrand.id)}/DESIGN.md?k=${encodeURIComponent(info.previewKey)}`;
+}
+
+let coverObserver: IntersectionObserver | null = null;
+
+function ensureCoverObserver(): IntersectionObserver {
+  if (!coverObserver) {
+    coverObserver = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          coverObserver?.unobserve(entry.target);
+          void loadCover(entry.target as HTMLElement);
+        }
+      },
+      { root: bodyEl, rootMargin: '200px 0px' },
+    );
+  }
+  return coverObserver;
+}
+
+async function loadCover(box: HTMLElement): Promise<void> {
+  const id = box.dataset.coverId;
+  if (!id) return;
+  try {
+    const { dataUrl } = await api<{ dataUrl: string }>(
+      'GET',
+      `/cover?kind=t&id=${encodeURIComponent(id)}`,
+    );
+    const img = document.createElement('img');
+    img.alt = '';
+    img.loading = 'lazy';
+    img.src = dataUrl;
+    box.replaceChildren(img);
+  } catch {
+    /* keep the fallback */
+  }
+}
+
+function coverNode(entry: Template): HTMLElement {
+  const cover = document.createElement('span');
+  cover.className = `ds-cover ${modeClass(entry.mode)}`;
+  cover.innerHTML = `<span class="cover-fallback">${modeIcon(entry.mode)}</span>`;
+  if (entry.coverRel) {
+    cover.dataset.coverId = entry.id;
+    ensureCoverObserver().observe(cover);
+  }
+  return cover;
 }
 
 /* ------------------------------------------------------------------ */
@@ -236,8 +351,10 @@ function renderBody(): void {
   }
 
   if (step === 1) renderTemplateStep();
-  else if (step === 2) renderBrandStep();
-  else renderBriefStep();
+  else if (step === 2) {
+    if (brandFormOpen) renderBrandForm();
+    else renderBrandStep();
+  } else renderBriefStep();
 }
 
 function renderSettings(): void {
@@ -361,9 +478,10 @@ function fillTemplateGrid(grid: HTMLElement): void {
       <div class="cname">${esc(entry.name)}</div>
       <div class="cdesc">${esc(entry.description)}</div>
       <div class="crow">
-        <span class="ds-tag mode">${esc(entry.mode || 'template')}</span>
-        ${entry.scenario ? `<span class="ds-tag">${esc(entry.scenario)}</span>` : ''}
+        <span class="ds-mode ${modeClass(entry.mode)}">${esc(entry.mode || 'template')}</span>
+        ${entry.scenario ? `<span class="ds-cat"><i style="background:${esc(categoryColor(entry.scenario))}"></i>${esc(entry.scenario)}</span>` : ''}
       </div>`;
+    card.prepend(coverNode(entry));
     card.onclick = () => {
       template = entry;
       step = 2;
@@ -374,6 +492,73 @@ function fillTemplateGrid(grid: HTMLElement): void {
 }
 
 /* --- step 2: brand --------------------------------------------------- */
+
+function renderBrandForm(): void {
+  if (brandFormError) {
+    const banner = document.createElement('div');
+    banner.className = 'ds-banner error';
+    banner.setAttribute('role', 'alert');
+    banner.textContent = brandFormError;
+    bodyEl.append(banner);
+  }
+
+  const intro = document.createElement('div');
+  intro.className = 'ds-hint';
+  intro.textContent =
+    'A brand is a palette, a typeface and a point of view. It is saved on this machine and shows up in your brand list.';
+  bodyEl.append(intro);
+
+  const fields: Array<{
+    key: keyof typeof brandDraft;
+    label: string;
+    placeholder: string;
+    multiline?: boolean;
+    rows?: number;
+    mono?: boolean;
+    hint?: string;
+  }> = [
+    { key: 'name', label: 'Name', placeholder: 'Acme' },
+    { key: 'category', label: 'Category', placeholder: 'SaaS, fintech, editorial…' },
+    {
+      key: 'colors',
+      label: 'Colors',
+      placeholder: '#635bff, #0a2540, #ffffff',
+      mono: true,
+      hint: 'Comma-separated hex colors. The first one is the primary.',
+    },
+    { key: 'font', label: 'Typeface', placeholder: 'Inter' },
+    { key: 'notes', label: 'Notes', placeholder: 'Warm, precise, high contrast…', multiline: true, rows: 3 },
+  ];
+
+  for (const item of fields) {
+    const field = document.createElement('div');
+    field.className = 'ds-field';
+    const label = document.createElement('span');
+    label.className = 'ds-label';
+    label.textContent = item.label;
+    const control = document.createElement('div');
+    field.append(label, control);
+    if (item.hint) {
+      const hint = document.createElement('span');
+      hint.className = 'ds-hint';
+      hint.textContent = item.hint;
+      field.append(hint);
+    }
+    bodyEl.append(field);
+    bodyRegion.add(
+      mountTextField(control, {
+        value: brandDraft[item.key],
+        placeholder: item.placeholder,
+        multiline: item.multiline,
+        rows: item.rows,
+        mono: item.mono,
+        onChange: (value: string) => {
+          brandDraft[item.key] = value;
+        },
+      }),
+    );
+  }
+}
 
 function renderBrandStep(): void {
   const searchHost = document.createElement('div');
@@ -398,6 +583,20 @@ function renderBrandStep(): void {
 
 function fillBrandGrid(grid: HTMLElement): void {
   grid.replaceChildren();
+
+  const create = document.createElement('button');
+  create.type = 'button';
+  create.className = 'ds-card ds-card-create';
+  create.innerHTML = `
+    <div class="cname">New brand</div>
+    <div class="cdesc">Name it, pick a palette and a typeface.</div>
+    <div class="crow"><span class="ds-tag">custom</span></div>`;
+  create.onclick = () => {
+    brandFormOpen = true;
+    brandFormError = '';
+    renderAll();
+  };
+  grid.append(create);
 
   const none = document.createElement('button');
   none.type = 'button';
@@ -427,10 +626,14 @@ function fillBrandGrid(grid: HTMLElement): void {
       .slice(0, 6)
       .map((color) => `<span class="ds-sw" style="background:${esc(color)}"></span>`)
       .join('');
+    const specimen = entry.font
+      ? `<span class="ds-type" style="font-family:'${esc(brandFont(entry.font))}',serif" title="${esc(entry.font)}">Aa</span>`
+      : '';
     card.innerHTML = `
-      <div class="cname">${esc(entry.name)}</div>
+      <div class="brand-name-row"><span class="cname">${esc(entry.name)}</span>${specimen}</div>
       <div class="cdesc">${esc(entry.description || entry.category || 'Design system')}</div>
       <div class="crow">
+        ${entry.custom ? '<span class="ds-tag custom">custom</span>' : ''}
         ${entry.category ? `<span class="ds-tag">${esc(entry.category)}</span>` : ''}
         <span class="ds-swatches">${swatches}</span>
       </div>`;
@@ -470,14 +673,30 @@ function renderBriefStep(): void {
   const summary = document.createElement('div');
   summary.className = 'ds-summary';
   summary.innerHTML = `
-    <div class="ds-summary-row"><span class="k">Template</span><span class="v">${esc(template.name)}</span><button type="button" class="change" data-go="1">Change</button></div>
-    <div class="ds-summary-row"><span class="k">Brand</span><span class="v">${brand ? esc(brand.name) : 'No brand'}</span><button type="button" class="change" data-go="2">Change</button></div>`;
-  summary.querySelectorAll<HTMLButtonElement>('.change').forEach((el) => {
+    <div class="ds-summary-row">
+      <span class="k">Template</span><span class="v">${esc(template.name)}</span>
+      <span class="row-actions"><button type="button" class="change" data-go="1">Change</button></span>
+    </div>
+    <div class="ds-summary-row">
+      <span class="k">Brand</span><span class="v">${brand ? esc(brand.name) : 'No brand'}</span>
+      <span class="row-actions">
+        ${brand ? '<button type="button" class="change" data-doc="1">View</button>' : ''}
+        <button type="button" class="change" data-go="2">Change</button>
+      </span>
+    </div>`;
+  summary.querySelectorAll<HTMLButtonElement>('[data-go]').forEach((el) => {
     el.onclick = () => {
       step = Number(el.dataset.go);
       renderAll();
     };
   });
+  const docButton = summary.querySelector<HTMLButtonElement>('[data-doc]');
+  if (docButton && brand) {
+    docButton.onclick = () => {
+      const url = brandUrl(brand);
+      if (url) void host.openUrl(url);
+    };
+  }
   bodyEl.append(summary);
 
   const field = document.createElement('div');
@@ -553,6 +772,34 @@ function renderFoot(): void {
     note.className = 'ds-note';
     note.textContent = 'Pick a template to continue';
     footEl.append(note);
+    return;
+  }
+
+  if (brandFormOpen) {
+    footRegion.add(
+      mountButton(footEl, {
+        label: 'Back',
+        variant: 'ghost',
+        onClick: () => {
+          brandFormOpen = false;
+          renderAll();
+        },
+      }),
+    );
+    const grow = document.createElement('div');
+    grow.className = 'grow';
+    footEl.append(grow);
+    footRegion.add(
+      mountButton(footEl, {
+        label: 'Save brand',
+        variant: 'primary',
+        loading: savingBrand,
+        disabled: savingBrand,
+        onClick: () => {
+          void saveBrand();
+        },
+      }),
+    );
     return;
   }
 
@@ -638,6 +885,42 @@ async function refreshLibrary(): Promise<void> {
     renderAll();
   } catch (cause) {
     settingsError = reportError(cause);
+    renderAll();
+  }
+}
+
+async function saveBrand(): Promise<void> {
+  const name = brandDraft.name.trim();
+  if (!name) {
+    brandFormError = 'Give the brand a name first.';
+    renderAll();
+    return;
+  }
+  savingBrand = true;
+  brandFormError = '';
+  renderFoot();
+  try {
+    const created = await api<Brand>('POST', '/brands', {
+      name,
+      category: brandDraft.category,
+      font: brandDraft.font,
+      notes: brandDraft.notes,
+      colors: brandDraft.colors.split(/[\s,]+/).filter(Boolean),
+    });
+    await load();
+    brand = brands.find((entry) => entry.id === created.id) ?? created;
+    brandFormOpen = false;
+    savingBrand = false;
+    brandDraft.name = '';
+    brandDraft.category = '';
+    brandDraft.colors = '';
+    brandDraft.font = '';
+    brandDraft.notes = '';
+    step = 3;
+    renderAll();
+  } catch (cause) {
+    savingBrand = false;
+    brandFormError = reportError(cause);
     renderAll();
   }
 }

@@ -18,6 +18,25 @@
       ::selection { background: var(--oc-selection, rgba(108, 140, 255, 0.3)); color: var(--oc-fg, #eee); }
       :focus-visible { outline: 2px solid var(--oc-focus, var(--oc-primary, #6c8cff)); outline-offset: 2px; }
 
+      :root {
+        --ship-prototype: #2563eb;
+        --ship-deck: #7c3aed;
+        --ship-template: #059669;
+        --ship-image: #b45309;
+        --ship-video: #db2777;
+        --ship-audio: #0d9488;
+        --ship-utility: #64748b;
+      }
+      [data-oc-theme='dark'] {
+        --ship-prototype: #7aa7ff;
+        --ship-deck: #c4b5fd;
+        --ship-template: #5eead4;
+        --ship-image: #fcd34d;
+        --ship-video: #f9a8d4;
+        --ship-audio: #5eead4;
+        --ship-utility: #cbd5e1;
+      }
+
       .ds { height: 100%; display: flex; flex-direction: column; min-height: 0; }
 
       .ds-head {
@@ -69,29 +88,73 @@
       .ds-body::-webkit-scrollbar-thumb { background: var(--oc-border, #333); border: 3px solid var(--oc-bg, #111); border-radius: 99px; }
       .ds-body.center { align-items: center; justify-content: center; text-align: center; color: var(--oc-muted, #999); }
 
-      .ds-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+      /* 1 / 2 / 3 / 4 cards per row */
+      .ds-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+      @media (min-width: 600px) { .ds-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+      @media (min-width: 1024px) { .ds-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+      @media (min-width: 1440px) { .ds-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
       .ds-card {
         min-width: 0; text-align: left; border: 1px solid var(--oc-border, #333);
         background: var(--oc-elevated, #1a1a1a); color: var(--oc-fg, #eee);
         border-radius: 9px; padding: 9px; cursor: pointer;
-        display: flex; flex-direction: column; gap: 4px; font: inherit;
+        display: flex; flex-direction: column; gap: 5px; font: inherit;
         transition: background-color 120ms cubic-bezier(0.23, 1, 0.32, 1), border-color 120ms cubic-bezier(0.23, 1, 0.32, 1);
       }
       .ds-card:hover { background: var(--oc-hover, #222); }
       .ds-card.on { border-color: var(--oc-primary, #6c8cff); box-shadow: 0 0 0 1px var(--oc-primary, #6c8cff); }
+      .ds-card-create { border-style: dashed; background: transparent; }
       .ds-card .cname { font-size: 0.82rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .ds-card .cdesc {
         font-size: 0.75rem; color: var(--oc-muted, #999); line-height: 1.4;
         display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
       }
-      .ds-card .crow { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; margin-top: 2px; }
+      .ds-card .crow { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-top: 2px; }
+
+      .ds-cover {
+        display: block; position: relative; width: 100%; aspect-ratio: 16 / 7;
+        max-height: 132px; overflow: hidden; border-radius: 7px;
+        border: 1px solid var(--oc-border, #333);
+        background: var(--oc-muted, #222);
+      }
+      .ds-cover img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top center; }
+      .ds-cover .cover-fallback {
+        position: absolute; inset: 0; display: grid; place-items: center;
+        color: var(--mode, var(--oc-muted, #999));
+        background: color-mix(in srgb, var(--mode, var(--oc-muted, #999)) 10%, var(--oc-elevated, #1a1a1a));
+      }
+      .ds-cover .cover-fallback svg { width: 26px; height: 26px; }
+
+      .ds-mode {
+        display: inline-flex; align-items: center; font-size: 0.62rem; text-transform: uppercase;
+        letter-spacing: 0.05em; border-radius: 99px; padding: 1px 7px;
+        color: var(--mode, var(--oc-muted, #999));
+        border: 1px solid color-mix(in srgb, var(--mode, var(--oc-muted, #999)) 40%, transparent);
+        background: color-mix(in srgb, var(--mode, var(--oc-muted, #999)) 12%, transparent);
+        flex: none;
+      }
+      .mode-prototype { --mode: var(--ship-prototype); }
+      .mode-deck { --mode: var(--ship-deck); }
+      .mode-template { --mode: var(--ship-template); }
+      .mode-image { --mode: var(--ship-image); }
+      .mode-video { --mode: var(--ship-video); }
+      .mode-audio { --mode: var(--ship-audio); }
+      .mode-utility { --mode: var(--ship-utility); }
+      .mode-live-artifact { --mode: var(--ship-deck); }
+
+      .ds-cat { display: inline-flex; align-items: center; gap: 4px; font-size: 0.64rem; color: var(--oc-muted, #999); min-width: 0; }
+      .ds-cat i { width: 6px; height: 6px; border-radius: 99px; flex: none; }
+
       .ds-tag {
         font-size: 0.62rem; text-transform: uppercase; letter-spacing: 0.05em;
         border: 1px solid var(--oc-border, #333); border-radius: 99px; padding: 1px 6px; color: var(--oc-muted, #999);
       }
-      .ds-tag.mode { color: var(--oc-primary-text, #8fa6ff); border-color: color-mix(in srgb, var(--oc-primary, #6c8cff) 40%, var(--oc-border, #333)); }
+      .ds-tag.custom { color: var(--oc-primary-text, #8fa6ff); border-color: color-mix(in srgb, var(--oc-primary, #6c8cff) 40%, transparent); }
       .ds-swatches { display: flex; gap: 2px; margin-left: auto; }
       .ds-sw { width: 11px; height: 11px; border-radius: 3px; border: 1px solid rgba(0,0,0,.15); }
+      .brand-name-row { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+      .brand-name-row .cname { flex: 1; min-width: 0; }
+      .ds-type { font-size: 1.05rem; line-height: 1; opacity: 0.85; flex: none; }
 
       .ds-empty { padding: 24px 10px; text-align: center; color: var(--oc-muted, #999); font-size: 0.75rem; line-height: 1.5; }
       .ds-empty b { display: block; color: var(--oc-fg, #eee); font-size: 0.82rem; margin-bottom: 3px; font-weight: 500; }
@@ -106,8 +169,9 @@
         text-transform: uppercase; letter-spacing: 0.05em;
       }
       .ds-summary-row .v { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .row-actions { margin-left: auto; display: flex; gap: 10px; flex: none; }
       .change {
-        margin-left: auto; flex: none; background: none; border: 0; padding: 0; font: inherit;
+        background: none; border: 0; padding: 0; font: inherit;
         color: var(--oc-primary-text, #8fa6ff); cursor: pointer; font-size: 0.75rem;
       }
       .change:hover { text-decoration: underline; text-underline-offset: 2px; }
