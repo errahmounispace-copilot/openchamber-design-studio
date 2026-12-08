@@ -5,19 +5,27 @@
   "type": "module",
   "openchamber": {
     "apiVersion": 1,
-    "engines": { "openchamber": ">=2.9.0" },
+    "engines": {
+      "openchamber": ">=2.9.0"
+    },
     "id": "design-studio",
     "name": "Design Studio",
     "icon": "palette",
     "contributes": {
-      "panel": { "entry": "panel/index.html" },
+      "panel": {
+        "entry": "panel/index.html"
+      },
       "attach": "dialog",
-      "capabilities": ["prompt"],
+      "capabilities": [
+        "prompt"
+      ],
       "service": {
         "entry": "service/main.js",
         "runtime": "host"
       },
-      "mentions": { "label": "Design library" },
+      "mentions": {
+        "label": "Design library"
+      },
       "instructions": true,
       "commands": [
         {
@@ -29,5 +37,8 @@
   },
   "dependencies": {
     "@openchamber/sdk": "2.9.0"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.2"
   }
 }
