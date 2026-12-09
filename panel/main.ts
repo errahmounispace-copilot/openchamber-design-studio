@@ -1108,16 +1108,30 @@ host.onResolve(async ({ command, args }) => {
   };
 });
 
+async function boot(): Promise<void> {
+  // Draw the shell first: a slow service or a host that never answers must
+  // never leave the panel blank.
+  renderAll();
+  try {
+    await load();
+    try {
+      const storedSize = await host.storage.get('docFontSize');
+      if (typeof storedSize === 'number' && storedSize >= 10 && storedSize <= 24) {
+        docFontSize = storedSize;
+      }
+    } catch {
+      /* storage is optional: keep the default text size */
+    }
+  } catch (cause) {
+    error = reportError(cause);
+  } finally {
+    renderAll();
+  }
+}
+
 host.onReady((context) => {
   applyHostReady(context, document.documentElement);
   if (booted) return;
   booted = true;
-  void (async () => {
-    await load();
-    const storedSize = await host.storage.get('docFontSize');
-    if (typeof storedSize === 'number' && storedSize >= 10 && storedSize <= 24) {
-      docFontSize = storedSize;
-    }
-    renderAll();
-  })();
+  void boot();
 });
